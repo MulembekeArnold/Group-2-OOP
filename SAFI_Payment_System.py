@@ -1,3 +1,228 @@
+
+from abc import ABC, abstractmethod
+from datetime import datetime
+from decimal import Decimal, InvalidOperation
+from uuid import uuid4
+
+
+def money(value):
+    """Convert a value to Decimal and reject invalid monetary values."""
+    try:
+        amount = Decimal(str(value)).quantize(Decimal("0.01"))
+    except (InvalidOperation, ValueError):
+        raise ValueError("Enter a valid monetary amount.")
+    if amount < 0:
+        raise ValueError("Amount cannot be negative.")
+    return amount
+
+
+class Passenger:
+    """Stores passenger information."""
+
+    def __init__(self, passenger_id, full_name, phone_number):
+        if not str(full_name).strip():
+            raise ValueError("Passenger name cannot be empty.")
+        if not str(phone_number).strip():
+            raise ValueError("Passenger phone number cannot be empty.")
+
+        self.__passenger_id = str(passenger_id)
+        self.__full_name = str(full_name).strip()
+        self.__phone_number = str(phone_number).strip()
+
+    @property
+    def passenger_id(self):
+        return self.__passenger_id
+
+    @property
+    def full_name(self):
+        return self.__full_name
+
+    @property
+    def phone_number(self):
+        return self.__phone_number
+
+    def __str__(self):
+        return f"{self.full_name} ({self.passenger_id})"
+
+
+class Booking:
+    """Represents one passenger's transport booking and its payment balance."""
+
+    VALID_STATUSES = {"UNPAID", "PARTIALLY_PAID", "PAID"}
+
+    def __init__(self, booking_id, passenger, route, travel_date, fare):
+        if not isinstance(passenger, Passenger):
+            raise TypeError("A booking must belong to a Passenger.")
+        if not str(route).strip():
+            raise ValueError("Route cannot be empty.")
+        if not str(travel_date).strip():
+            raise ValueError("Travel date cannot be empty.")
+
+        self.__booking_id = str(booking_id)
+        self.__passenger = passenger
+        self.__route = str(route).strip()
+        self.__travel_date = str(travel_date).strip()
+        self.__fare = money(fare)
+        if self.__fare <= 0:
+            raise ValueError("Booking fare must be greater than zero.")
+
+        self.__amount_paid = Decimal("0.00")
+        self.__status = "UNPAID"
+
+    @property
+    def booking_id(self):
+        return self.__booking_id
+
+    @property
+    def passenger(self):
+        return self.__passenger
+
+    @property
+    def route(self):
+        return self.__route
+
+    @property
+    def travel_date(self):
+        return self.__travel_date
+
+    @property
+    def fare(self):
+        return self.__fare
+
+    @property
+    def amount_paid(self):
+        return self.__amount_paid
+
+    @property
+    def balance(self):
+        return self.__fare - self.__amount_paid
+
+    @property
+    def status(self):
+        return self.__status
+
+    def record_payment(self, amount):
+        """Update the booking only after a payment method succeeds."""
+        amount = money(amount)
+        if amount <= 0:
+            raise ValueError("Payment must be greater than zero.")
+        if amount > self.balance:
+            raise ValueError("Payment exceeds the outstanding booking balance.")
+
+        self.__amount_paid += amount
+        if self.__amount_paid == self.__fare:
+            self.__status = "PAID"
+        else:
+            self.__status = "PARTIALLY_PAID"
+
+
+class PaymentMethod(ABC):
+    """Abstract parent class defining the common payment interface."""
+
+    @abstractmethod
+    def process_payment(self, amount, payer_reference):
+        """Return True when the simulated payment is successful."""
+        pass
+
+    @abstractmethod
+    def method_name(self):
+        pass
+
+
+class MobileMoneyPayment(PaymentMethod):
+    """Simulates an MTN MoMo or Airtel Money payment."""
+
+    def __init__(self, network):
+        if network not in {"MTN", "AIRTEL"}:
+            raise ValueError("Network must be MTN or AIRTEL.")
+        self.__network = network
+
+    def method_name(self):
+        return f"{self.__network} Mobile Money"
+
+    def process_payment(self, amount, payer_reference):
+        # Basic academic validation; no real mobile-money API is called.
+        return str(payer_reference).strip().isdigit() and len(str(payer_reference).strip()) >= 9
+
+
+class CashPayment(PaymentMethod):
+    """Records a cash payment received by an authorised SAFI staff member."""
+
+    def method_name(self):
+        return "Cash"
+
+    def process_payment(self, amount, payer_reference):
+        return str(payer_reference).strip() != ""  # staff/cash receipt reference
+
+
+class CardPayment(PaymentMethod):
+    """Simulates a bank-card payment without storing card details."""
+
+    def method_name(self):
+        return "Bank Card"
+
+    def process_payment(self, amount, payer_reference):
+        # Use a simulated authorisation reference, never a real card number.
+        return str(payer_reference).strip().upper().startswith("CARD-")
+
+
+class Payment:
+    """A record of one payment attempt."""
+
+    def __init__(self, booking, amount, payment_method):
+        self.__payment_id = "PAY-" + uuid4().hex[:8].upper()
+        self.__booking = booking
+        self.__amount = money(amount)
+        self.__payment_method = payment_method
+        self.__status = "PENDING"
+        self.__timestamp = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+
+    @property
+    def payment_id(self):
+        return self.__payment_id
+
+    @property
+    def booking(self):
+        return self.__booking
+
+    @property
+    def amount(self):
+        return self.__amount
+
+    @property
+    def payment_method(self):
+        return self.__payment_method
+
+    @property
+    def status(self):
+        return self.__status
+
+    @property
+    def timestamp(self):
+        return self.__timestamp
+
+    def set_status(self, status):
+        if status not in {"PENDING", "SUCCESSFUL", "FAILED"}:
+            raise ValueError("Invalid payment status.")
+        self.__status = status
+
+    def receipt(self):
+        return (
+            "\n========== SAFI TRANSPORT RECEIPT ==========\n"
+            f"Payment ID : {self.payment_id}\n"
+            f"Booking ID : {self.booking.booking_id}\n"
+            f"Passenger  : {self.booking.passenger.full_name}\n"
+            f"Route      : {self.booking.route}\n"
+            f"Travel date: {self.booking.travel_date}\n"
+            f"Amount     : UGX {self.amount:,.2f}\n"
+            f"Method     : {self.payment_method.method_name()}\n"
+            f"Status     : {self.status}\n"
+            f"Date/time  : {self.timestamp}\n"
+            f"Balance    : UGX {self.booking.balance:,.2f}\n"
+            "============================================"
+        )
+
+
 class PaymentProcessor:
     """Coordinates payment attempts and stores transaction records."""
 
