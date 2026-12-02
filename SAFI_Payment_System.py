@@ -1,10 +1,3 @@
-"""
-SAFI Transport Company - Payment Processing System
-CSC2105 Object Oriented Programming Project
-Python 3.x
-
-Academic simulation only: no real mobile-money or bank-card transactions occur.
-"""
 
 from abc import ABC, abstractmethod
 from datetime import datetime
