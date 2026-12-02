@@ -1,0 +1,98 @@
+class Booking:
+    """Represents one passenger's transport booking and its payment balance."""
+
+    VALID_STATUSES = {"UNPAID", "PARTIALLY_PAID", "PAID"}
+
+    def __init__(self, booking_id, passenger, route, travel_date, fare):
+        if not isinstance(passenger, Passenger):
+            raise TypeError("A booking must belong to a Passenger.")
+        if not str(route).strip():
+            raise ValueError("Route cannot be empty.")
+        if not str(travel_date).strip():
+            raise ValueError("Travel date cannot be empty.")
+
+        self.__booking_id = str(booking_id)
+        self.__passenger = passenger
+        self.__route = str(route).strip()
+        self.__travel_date = str(travel_date).strip()
+        self.__fare = money(fare)
+        if self.__fare <= 0:
+            raise ValueError("Booking fare must be greater than zero.")
+
+        self.__amount_paid = Decimal("0.00")
+        self.__status = "UNPAID"
+
+    @property
+    def booking_id(self):
+        return self.__booking_id
+
+    @property
+    def passenger(self):
+        return self.__passenger
+
+    @property
+    def route(self):
+        return self.__route
+
+    @property
+    def travel_date(self):
+        return self.__travel_date
+
+    @property
+    def fare(self):
+        return self.__fare
+
+    @property
+    def amount_paid(self):
+        return self.__amount_paid
+
+    @property
+    def balance(self):
+        return self.__fare - self.__amount_paid
+
+    @property
+    def status(self):
+        return self.__status
+
+    def record_payment(self, amount):
+        """Update the booking only after a payment method succeeds."""
+        amount = money(amount)
+        if amount <= 0:
+            raise ValueError("Payment must be greater than zero.")
+        if amount > self.balance:
+            raise ValueError("Payment exceeds the outstanding booking balance.")
+
+        self.__amount_paid += amount
+        if self.__amount_paid == self.__fare:
+            self.__status = "PAID"
+        else:
+            self.__status = "PARTIALLY_PAID"
+
+
+class PaymentMethod(ABC):
+    """Abstract parent class defining the common payment interface."""
+
+    @abstractmethod
+    def process_payment(self, amount, payer_reference):
+        """Return True when the simulated payment is successful."""
+        pass
+
+    @abstractmethod
+    def method_name(self):
+        pass
+
+
+class MobileMoneyPayment(PaymentMethod):
+    """Simulates an MTN MoMo or Airtel Money payment."""
+
+    def __init__(self, network):
+        if network not in {"MTN", "AIRTEL"}:
+            raise ValueError("Network must be MTN or AIRTEL.")
+        self.__network = network
+
+    def method_name(self):
+        return f"{self.__network} Mobile Money"
+
+    def process_payment(self, amount, payer_reference):
+        # Basic academic validation; no real mobile-money API is called.
+        return str(payer_reference).strip().isdigit() and len(str(payer_reference).strip()) >= 9
